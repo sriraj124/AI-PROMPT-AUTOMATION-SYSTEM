@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Prompt Automation Studio — Gemini AI + LangChain</title>
+  <link rel="stylesheet" href="static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">AI</div>
+        <div>
+          <div class="brand-title-row">
+            <h1>AI Prompt Automation Studio</h1>
+            <a id="hubBackLink" class="hub-link hidden" href="../">&larr; Evaluation Hub</a>
+          </div>
+          <p class="brand-subtitle">Gemini AI + LangChain</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="status-pill" id="statusPill" aria-live="polite">
+          <span class="status-dot is-pending" id="statusDot"></span>
+          <span id="statusLabel">Checking Gemini status&hellip;</span>
+        </div>
+        <button
+          type="button"
+          class="theme-toggle"
+          id="themeToggleBtn"
+          aria-label="Toggle light or dark theme"
+          title="Switch light / dark theme"
+        >
+          Light Mode
+        </button>
+      </div>
+    </header>
+
+    <main class="chat-viewport" id="chatViewport">
+      <div class="chat-container">
+        <section class="welcome-card" id="welcomeCard">
+          <div class="welcome-badge">Hackathon Prompt Automation</div>
+          <h2>Structured Analysis Powered by Gemini &amp; LangChain</h2>
+          <p>
+            Choose one of the three challenge tracks below, describe your prompt or scenario, and
+            generate structured insights with headings, lists, and comparison tables.
+          </p>
+
+          <div class="starter-grid">
+            <button type="button" class="starter-card" data-task-id="ecommerce_automation">
+              <span class="starter-tag">Task 1 &middot; Medium Criticality</span>
+              <strong>Ecommerce Automation</strong>
+              <span>Feasibility, benefits, risks, and mitigation strategies.</span>
+            </button>
+
+            <button type="button" class="starter-card" data-task-id="medical_automation">
+              <span class="starter-tag">Task 2 &middot; High Criticality</span>
+              <strong>Medical Domain Automation</strong>
+              <span>5 advantages, 5 disadvantages, safety/privacy, and human oversight.</span>
+            </button>
+
+            <button type="button" class="starter-card" data-task-id="quantum_vs_ai">
+              <span class="starter-tag">Task 3 &middot; Low / Medium / High</span>
+              <strong>AI vs Quantum Computing</strong>
+              <span>5 comparison points per tier, strengths, limits, and use cases.</span>
+            </button>
+          </div>
+        </section>
+
+        <div class="messages-list" id="messagesList" aria-live="polite"></div>
+      </div>
+    </main>
+
+    <footer class="composer-dock">
+      <div class="composer-inner">
+        <div class="error-banner hidden" id="errorBanner" role="alert"></div>
+
+        <form id="chatForm" class="composer-form" novalidate>
+          <div class="composer-toolbar">
+            <div class="selector-wrap">
+              <label for="taskSelect" class="sr-only">Challenge Task</label>
+              <select id="taskSelect" name="task_id" class="task-select">
+                <option value="ecommerce_automation">Task 1 — Ecommerce Automation</option>
+                <option value="medical_automation">Task 2 — Medical Domain Automation</option>
+                <option value="quantum_vs_ai">Task 3 — AI vs Quantum Computing</option>
+              </select>
+              <span class="criticality-badge" id="criticalityBadge">Medium Criticality</span>
+            </div>
+
+            <button type="button" class="sample-btn" id="useSampleBtn">
+              Load Sample Prompt
+            </button>
+          </div>
+
+          <p class="task-summary-line" id="taskSummaryLine">
+            Feasibility, benefits, operational risks, and mitigation strategies for medium-criticality ecommerce workflows.
+          </p>
+
+          <div class="safety-callout hidden" id="medicalSafetyBanner" role="note">
+            <strong>Clinical Decision-Support Guardrail:</strong> Medical automation requires human clinician
+            supervision, patient safety, and strict data privacy—never autonomous diagnosis or treatment.
+          </div>
+
+          <div class="input-box">
+            <label for="promptInput" class="sr-only">Prompt input</label>
+            <textarea
+              id="promptInput"
+              name="prompt"
+              rows="3"
+              maxlength="2000"
+              placeholder="Enter your prompt or describe the scenario for the selected challenge..."
+            ></textarea>
+
+            <div class="input-actions">
+              <span class="char-counter" id="charCounter">0 / 2000 &middot; Ctrl+Enter to send</span>
+              <button type="submit" class="generate-btn" id="generateBtn">
+                Generate Response
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </footer>
+  </div>
+
+  <script src="static/script.js" defer></script>
+</body>
+</html>
