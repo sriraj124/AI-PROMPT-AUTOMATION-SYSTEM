@@ -23,6 +23,10 @@ from project1_prompt_automation.app import (  # noqa: E402
 from project1_prompt_automation.blueprint import (  # noqa: E402
     prompt_automation_bp,
 )
+from project1_prompt_automation.demo_service import (  # noqa: E402
+    DEMO_NOTICE,
+    run_demo_task,
+)
 from project1_prompt_automation.gemini_service import (  # noqa: E402
     ConfigurationError,
     GeminiServiceError,
@@ -40,6 +44,7 @@ from project1_prompt_automation.prompt_chains import (  # noqa: E402
     ValidationError,
     list_tasks,
     run_prompt_task,
+    validate_execution_mode,
     validate_task_input,
 )
 
@@ -233,6 +238,24 @@ class Project1UnitTests(unittest.TestCase):
         )
         self.assertEqual(spec.task_id, "medical_automation")
         self.assertEqual(normalized, "radiology triage")
+
+    def test_execution_mode_validation(self) -> None:
+        self.assertEqual(validate_execution_mode(None), "live")
+        self.assertEqual(validate_execution_mode(""), "live")
+        self.assertEqual(validate_execution_mode(" LIVE "), "live")
+        self.assertEqual(validate_execution_mode("Demo"), "demo")
+        for bad_mode in ("mock", 123):
+            with self.assertRaises(ValidationError):
+                validate_execution_mode(bad_mode)
+
+    def test_offline_demo_service_produces_valid_task_outputs(self) -> None:
+        for task_id, spec in TASKS.items():
+            demo_out = run_demo_task(spec, f"Demo check for {task_id}")
+            self.assertEqual(demo_out["mode"], "demo")
+            self.assertTrue(demo_out["is_demo"])
+            self.assertEqual(demo_out["demo_notice"], DEMO_NOTICE)
+            validated = spec.schema.model_validate(demo_out["result"])
+            self.assertIsNotNone(validated)
 
     def test_missing_or_whitespace_api_key_raises_error(self) -> None:
         for bad_key in ("", "your_gemini_api_key_here", "AIza bad key"):

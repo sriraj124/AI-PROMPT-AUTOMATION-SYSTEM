@@ -355,6 +355,11 @@ body {
   color: var(--accent);
 }
 
+.assistant-badge.is-demo {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
 .copy-btn {
   padding: 7px 13px;
   border-radius: 8px;
@@ -430,6 +435,11 @@ body {
 .summary-box.oversight-highlight {
   background: var(--success-bg);
   border-color: rgba(34, 197, 94, 0.4);
+}
+
+.summary-box.demo-highlight {
+  background: var(--warn-bg);
+  border-color: rgba(245, 158, 11, 0.45);
 }
 
 .rating-pill {
@@ -576,6 +586,32 @@ body {
   font-weight: 600;
   min-width: 260px;
   cursor: pointer;
+}
+
+.toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mode-select {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.demo-mode-banner {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border-left: 3px solid var(--warn);
+  background: var(--warn-bg);
+  font-size: 0.85rem;
 }
 
 .criticality-badge {

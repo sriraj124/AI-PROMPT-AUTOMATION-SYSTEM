@@ -39,9 +39,11 @@ function isFileMode() {
 document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("chatForm");
   const taskSelect = document.getElementById("taskSelect");
+  const modeSelect = document.getElementById("modeSelect");
   const criticalityBadge = document.getElementById("criticalityBadge");
   const taskSummaryLine = document.getElementById("taskSummaryLine");
   const medicalSafetyBanner = document.getElementById("medicalSafetyBanner");
+  const demoModeBanner = document.getElementById("demoModeBanner");
   const promptInput = document.getElementById("promptInput");
   const charCounter = document.getElementById("charCounter");
   const useSampleBtn = document.getElementById("useSampleBtn");
@@ -54,6 +56,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const hubBackLink = document.getElementById("hubBackLink");
   const themeToggleBtn = document.getElementById("themeToggleBtn");
 
+  let liveStatusState = {
+    dotClass: "status-dot is-pending",
+    label: "Checking Gemini status...",
+  };
+
   initTheme(themeToggleBtn);
 
   function updateTaskUI() {
@@ -64,6 +71,21 @@ document.addEventListener("DOMContentLoaded", () => {
     criticalityBadge.textContent = meta.criticality;
     taskSummaryLine.textContent = meta.description;
     medicalSafetyBanner.classList.toggle("hidden", taskId !== "medical_automation");
+  }
+
+  function updateModeUI() {
+    const isDemo = modeSelect && modeSelect.value === "demo";
+    if (demoModeBanner) {
+      demoModeBanner.classList.toggle("hidden", !isDemo);
+    }
+
+    if (isDemo) {
+      statusDot.className = "status-dot is-pending";
+      statusLabel.textContent = "Offline Demo Mode · Local Samples";
+    } else {
+      statusDot.className = liveStatusState.dotClass;
+      statusLabel.textContent = liveStatusState.label;
+    }
   }
 
   function updateCounter() {
@@ -83,13 +105,17 @@ document.addEventListener("DOMContentLoaded", () => {
   function setBusy(busy) {
     generateBtn.disabled = busy;
     taskSelect.disabled = busy;
+    if (modeSelect) modeSelect.disabled = busy;
     generateBtn.textContent = busy ? "Generating..." : "Generate Response";
   }
 
   async function refreshStatus() {
     if (isFileMode()) {
-      statusDot.className = "status-dot is-pending";
-      statusLabel.textContent = "Preview Mode (run run.bat for live Gemini)";
+      liveStatusState = {
+        dotClass: "status-dot is-pending",
+        label: "Preview Mode (run run.bat for live backend)",
+      };
+      updateModeUI();
       return;
     }
 
@@ -106,16 +132,24 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const gemini = data.gemini || {};
       if (gemini.configured) {
-        statusDot.className = "status-dot is-ready";
-        statusLabel.textContent = `Gemini Ready · ${gemini.model || "gemini-2.5-flash"}`;
+        liveStatusState = {
+          dotClass: "status-dot is-ready",
+          label: `Gemini Ready · ${gemini.model || "gemini-2.5-flash"}`,
+        };
       } else {
-        statusDot.className = "status-dot is-pending";
-        statusLabel.textContent = "API Key Missing (.env)";
+        liveStatusState = {
+          dotClass: "status-dot is-pending",
+          label: "API Key Missing (.env)",
+        };
       }
     } catch (_err) {
-      statusDot.className = "status-dot is-error";
-      statusLabel.textContent = "Backend Unavailable";
+      liveStatusState = {
+        dotClass: "status-dot is-error",
+        label: "Backend Unavailable",
+      };
     }
+
+    updateModeUI();
   }
 
   document.querySelectorAll(".starter-card").forEach((btn) => {
@@ -135,6 +169,13 @@ document.addEventListener("DOMContentLoaded", () => {
     updateTaskUI();
     clearError();
   });
+
+  if (modeSelect) {
+    modeSelect.addEventListener("change", () => {
+      updateModeUI();
+      clearError();
+    });
+  }
 
   promptInput.addEventListener("input", () => {
     updateCounter();
@@ -163,6 +204,7 @@ document.addEventListener("DOMContentLoaded", () => {
     event.preventDefault();
 
     const taskId = taskSelect.value;
+    const mode = modeSelect ? modeSelect.value : "live";
     const promptText = promptInput.value.trim();
 
     if (!promptText) {
@@ -178,7 +220,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (isFileMode()) {
       showError(
-        "The page was opened directly as a local file. Double-click run.bat in project1_prompt_automation to start the Flask + Gemini backend."
+        "The page was opened directly as a local file. Double-click run.bat in project1_prompt_automation to start the Flask backend."
       );
       return;
     }
@@ -189,8 +231,13 @@ document.addEventListener("DOMContentLoaded", () => {
       welcomeCard.classList.add("hidden");
     }
 
-    appendUserBubble(messagesList, TASK_METADATA[taskId]?.label || taskId, promptText);
-    const thinkingCard = appendThinkingCard(messagesList);
+    const modeTag = mode === "demo" ? "Offline Demo" : "Live Gemini";
+    appendUserBubble(
+      messagesList,
+      `${TASK_METADATA[taskId]?.label || taskId} · ${modeTag}`,
+      promptText
+    );
+    const thinkingCard = appendThinkingCard(messagesList, mode);
     thinkingCard.scrollIntoView({ behavior: "smooth", block: "end" });
 
     try {
@@ -202,6 +249,7 @@ document.addEventListener("DOMContentLoaded", () => {
         body: JSON.stringify({
           task_id: taskId,
           prompt: promptText,
+          mode,
         }),
         signal: controller.signal,
       });
@@ -236,6 +284,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   updateTaskUI();
+  updateModeUI();
   updateCounter();
   refreshStatus();
 });
@@ -274,7 +323,7 @@ function appendUserBubble(container, taskLabel, promptText) {
   container.appendChild(row);
 }
 
-function appendThinkingCard(container) {
+function appendThinkingCard(container, mode) {
   const card = el("article", "assistant-card");
   const row = el("div", "thinking-row");
   const dots = el("div", "typing-dots");
@@ -282,7 +331,11 @@ function appendThinkingCard(container) {
   dots.appendChild(document.createElement("span"));
   dots.appendChild(document.createElement("span"));
   row.appendChild(dots);
-  row.appendChild(el("span", null, "Generating structured response with Gemini & LangChain..."));
+  const label =
+    mode === "demo"
+      ? "Preparing Offline Demo sample response..."
+      : "Generating structured response with Gemini & LangChain...";
+  row.appendChild(el("span", null, label));
   card.appendChild(row);
   container.appendChild(card);
   return card;
@@ -308,6 +361,9 @@ function renderAssistantCard(card, payload, onError) {
   if (payload.criticality) {
     titleWrap.appendChild(el("span", "assistant-badge", payload.criticality));
   }
+  if (payload.is_demo) {
+    titleWrap.appendChild(el("span", "assistant-badge is-demo", "Offline Demo"));
+  }
   header.appendChild(titleWrap);
 
   const copyBtn = el("button", "copy-btn", "Copy Response");
@@ -328,6 +384,18 @@ function renderAssistantCard(card, payload, onError) {
   });
   header.appendChild(copyBtn);
   card.appendChild(header);
+
+  if (payload.is_demo) {
+    const demoNote = el("div", "summary-box demo-highlight");
+    demoNote.appendChild(el("strong", null, "Offline Demo Mode: "));
+    demoNote.appendChild(
+      document.createTextNode(
+        payload.demo_notice ||
+          "Deterministic local sample response (not generated by Gemini AI)."
+      )
+    );
+    card.appendChild(demoNote);
+  }
 
   const body = el("div", "assistant-body");
   renderTaskBody(body, payload);
@@ -427,8 +495,12 @@ function renderTaskBody(container, payload) {
 }
 
 function formatPayloadAsText(payload) {
-  const { task_id: taskId, title, prompt, result } = payload;
-  const lines = [`# ${title}`, `Prompt: ${prompt || ""}`, ""];
+  const { task_id: taskId, title, prompt, is_demo: isDemo, demo_notice: demoNotice, result } = payload;
+  const lines = [`# ${title}`];
+  if (isDemo) {
+    lines.push(`[Offline Demo Mode] ${demoNotice || "Local sample response (not generated by Gemini AI)."}`);
+  }
+  lines.push(`Prompt: ${prompt || ""}`, "");
 
   const appendList = (heading, items, ordered = false) => {
     lines.push(`## ${heading}`);

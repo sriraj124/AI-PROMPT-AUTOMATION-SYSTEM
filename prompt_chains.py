@@ -25,10 +25,11 @@ from .gemini_service import (
 )
 
 MAX_CONTEXT_LENGTH = 2000
+VALID_MODES = ("live", "demo")
 
 
 class ValidationError(ValueError):
-    """Raised when user-supplied task selection or prompt fails validation."""
+    """Raised when user-supplied task, mode, or prompt fails validation."""
 
 
 # ---------------------------------------------------------------------------
@@ -368,11 +369,30 @@ def list_tasks() -> list[dict[str, str | int]]:
     return [dict(item) for item in _TASK_SUMMARIES]
 
 
+def validate_execution_mode(mode: Any) -> str:
+    """Validate and normalize the execution mode (`live` or `demo`)."""
+    if mode is None:
+        return "live"
+    if not isinstance(mode, str):
+        raise ValidationError(
+            "Execution 'mode' must be a string ('live' or 'demo')."
+        )
+
+    cleaned = mode.strip().lower()
+    if not cleaned:
+        return "live"
+    if cleaned not in VALID_MODES:
+        raise ValidationError(
+            f"Unsupported execution mode '{cleaned}'. Choose 'live' or 'demo'."
+        )
+    return cleaned
+
+
 def validate_task_input(
     task_id: Any,
     focus_context: Any,
 ) -> tuple[TaskSpec, str]:
-    """Validate task selection and prompt text before invoking Gemini.
+    """Validate task selection and prompt text before invoking execution.
 
     Args:
         task_id: Identifier matching one of the keys in `TASKS`.
@@ -394,7 +414,7 @@ def validate_task_input(
     if cleaned_id not in TASKS:
         valid_ids = ", ".join(TASKS.keys())
         raise ValidationError(
-            f"Unknown task_id '{cleaned_id}'. Must be one of: {valid_ids}."
+            f"Unsupported task_id '{cleaned_id}'. Must be one of: {valid_ids}."
         )
 
     if not isinstance(focus_context, str):
@@ -424,25 +444,33 @@ def validate_task_input(
 def run_prompt_task(
     task_id: str,
     focus_context: str,
+    mode: str = "live",
     llm_factory: Callable[[], Any] | None = None,
 ) -> dict[str, Any]:
-    """Execute the LangChain prompt + structured-output chain for one task.
+    """Execute either Live Gemini Mode or Offline Demo Mode for one task.
 
     Args:
         task_id: Selected challenge task identifier.
         focus_context: User prompt or scenario text.
+        mode: Execution mode (`"live"` for Gemini, `"demo"` for offline).
         llm_factory: Optional callable returning an LLM double for testing.
 
     Returns:
-        Response dictionary containing task metadata, normalized prompt, and
-        validated structured output under `"result"`.
+        Response dictionary containing task metadata, mode flags, normalized
+        prompt, and validated structured output under `"result"`.
 
     Raises:
-        ValidationError: If inputs fail validation.
-        ConfigurationError: If Gemini credentials are missing.
+        ValidationError: If inputs or mode fail validation.
+        ConfigurationError: If live Gemini credentials are missing.
         GeminiServiceError: If Gemini fails or returns malformed output.
     """
     spec, normalized_context = validate_task_input(task_id, focus_context)
+    normalized_mode = validate_execution_mode(mode)
+
+    if normalized_mode == "demo":
+        from .demo_service import run_demo_task
+
+        return run_demo_task(spec, normalized_context)
 
     factory = llm_factory or create_gemini_llm
     llm = factory()
@@ -455,7 +483,7 @@ def run_prompt_task(
         chain, {"focus_context": normalized_context}
     )
 
-    if isinstance(result, BaseModel):
+    if isinstance(result, spec.schema):
         result_data = result.model_dump()
     elif isinstance(result, dict):
         try:
@@ -463,12 +491,14 @@ def run_prompt_task(
         except PydanticValidationError as exc:
             raise GeminiServiceError(
                 "Gemini returned an incomplete structured response. "
-                "Please try again."
+                "Please try again.",
+                error_code="invalid_model_output",
             ) from exc
     else:
         raise GeminiServiceError(
-            "Gemini returned an unexpected output "
-            f"({type(result).__name__}). Please try again."
+            "Gemini returned an unexpected structured response. "
+            "Please try again.",
+            error_code="invalid_model_output",
         )
 
     return {
@@ -477,5 +507,7 @@ def run_prompt_task(
         "criticality": spec.criticality,
         "prompt": normalized_context,
         "focus_context": normalized_context,
+        "mode": "live",
+        "is_demo": False,
         "result": result_data,
     }

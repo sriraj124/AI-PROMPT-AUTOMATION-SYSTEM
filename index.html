@@ -88,9 +88,22 @@
               <span class="criticality-badge" id="criticalityBadge">Medium Criticality</span>
             </div>
 
-            <button type="button" class="sample-btn" id="useSampleBtn">
-              Load Sample Prompt
-            </button>
+            <div class="toolbar-right">
+              <div class="mode-wrap">
+                <label for="modeSelect" class="sr-only">Execution Mode</label>
+                <select id="modeSelect" name="mode" class="mode-select" title="Choose Live Gemini Mode or Offline Demo Mode">
+                  <option value="live">Live Gemini Mode</option>
+                  <option value="demo">Offline Demo Mode</option>
+                </select>
+              </div>
+              <button type="button" class="sample-btn" id="useSampleBtn">
+                Load Sample Prompt
+              </button>
+            </div>
+          </div>
+
+          <div class="demo-mode-banner hidden" id="demoModeBanner" role="note">
+            <strong>Offline Demo Mode active:</strong> Returns deterministic local sample responses without calling Gemini or requiring an API key.
           </div>
 
           <p class="task-summary-line" id="taskSummaryLine">

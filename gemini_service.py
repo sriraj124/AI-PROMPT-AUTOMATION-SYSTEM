@@ -1,17 +1,19 @@
 """Gemini API configuration, client caching, and error handling for Project 1.
 
 Loads API credentials securely from local or suite-level `.env` files without
-hardcoding secrets or leaking them in responses or error messages.
+hardcoding secrets or leaking them in responses, logs, or error messages.
 """
 
 from __future__ import annotations
 
 from functools import lru_cache
+import logging
 import os
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
+import httpx
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_google_genai.chat_models import (
     ChatGoogleGenerativeAIError,
@@ -22,6 +24,8 @@ from langchain_google_genai.chat_models import (
     GoogleRateLimitError,
     OutputParserException,
 )
+
+logger = logging.getLogger(__name__)
 
 PROJECT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = PROJECT_DIR.parent
@@ -41,9 +45,19 @@ _ENV_LOADED = False
 class ConfigurationError(RuntimeError):
     """Raised when required Gemini API configuration is missing or invalid."""
 
+    error_code = "missing_api_key"
+
 
 class GeminiServiceError(RuntimeError):
-    """Raised when a Gemini API call fails or returns invalid output."""
+    """Raised when an upstream Gemini call fails or returns invalid output."""
+
+    def __init__(
+        self,
+        message: str,
+        error_code: str = "upstream_error",
+    ) -> None:
+        super().__init__(message)
+        self.error_code = error_code
 
 
 def load_environment(force: bool = False) -> None:
@@ -140,10 +154,10 @@ def create_gemini_llm(
     """
     api_key, _ = _resolve_api_key()
     if not api_key:
+        logger.warning("Gemini request blocked: GOOGLE_API_KEY not configured")
         raise ConfigurationError(
-            "Gemini API key is not configured. Copy `.env.example` to `.env` "
-            "in `hackathon-suite/` or `project1_prompt_automation/` and set "
-            "`GOOGLE_API_KEY`."
+            "Gemini API key is not configured for Live Gemini Mode. Set "
+            "`GOOGLE_API_KEY` in `.env`, or switch to Offline Demo Mode."
         )
 
     selected_model = (model_name or get_gemini_model_name()).strip()
@@ -153,46 +167,84 @@ def create_gemini_llm(
 def invoke_structured_chain(chain: Any, payload: dict[str, Any]) -> Any:
     """Execute a LangChain runnable and map API errors to safe exceptions.
 
-    Translates low-level Google/LangChain exceptions into user-friendly
-    `GeminiServiceError` messages without exposing raw request details or keys.
+    Logs only non-sensitive metadata (`error_code` and exception class name)
+    server-side and returns clear messages without exposing secrets.
     """
     try:
         return chain.invoke(payload)
     except ConfigurationError:
         raise
     except (GoogleAuthenticationError, GooglePermissionDeniedError) as exc:
+        logger.warning(
+            "Gemini authentication error (%s)", type(exc).__name__
+        )
         raise GeminiServiceError(
-            "Gemini authentication failed. Please verify your GOOGLE_API_KEY "
-            "in `.env`."
+            "Gemini authentication failed. Verify your `GOOGLE_API_KEY` in "
+            "`.env` or use Offline Demo Mode.",
+            error_code="auth_failed",
         ) from exc
     except GoogleRateLimitError as exc:
+        logger.warning(
+            "Gemini quota/rate limit error (%s)", type(exc).__name__
+        )
         raise GeminiServiceError(
-            "Gemini API rate limit or quota exceeded. Please wait a moment "
-            "and try again."
+            "Gemini API quota or rate limit exceeded. Wait and retry, "
+            "or switch to Offline Demo Mode.",
+            error_code="quota_exceeded",
         ) from exc
     except GoogleModelNotFoundError as exc:
+        logger.warning("Gemini model not found (%s)", type(exc).__name__)
         raise GeminiServiceError(
             f"Configured Gemini model '{get_gemini_model_name()}' was not "
-            "found or is unavailable."
+            "found or is unavailable.",
+            error_code="model_not_found",
         ) from exc
     except GoogleInvalidRequestError as exc:
+        logger.warning("Gemini invalid request (%s)", type(exc).__name__)
         raise GeminiServiceError(
             "The request was rejected by Gemini. Please shorten or adjust "
-            "your input."
+            "your prompt.",
+            error_code="invalid_request",
         ) from exc
     except OutputParserException as exc:
+        logger.warning(
+            "Gemini structured output parsing failed (%s)",
+            type(exc).__name__,
+        )
         raise GeminiServiceError(
             "Gemini returned a response that did not match the expected "
-            "structured format. Please retry."
+            "structured format. Please retry.",
+            error_code="invalid_model_output",
+        ) from exc
+    except (
+        httpx.TimeoutException,
+        httpx.RequestError,
+        TimeoutError,
+        ConnectionError,
+        OSError,
+    ) as exc:
+        logger.warning(
+            "Gemini network/connectivity failure (%s)", type(exc).__name__
+        )
+        raise GeminiServiceError(
+            "Could not reach the Gemini API due to a network or timeout "
+            "issue. Check your internet connection or use Offline Demo Mode.",
+            error_code="network_error",
         ) from exc
     except ChatGoogleGenerativeAIError as exc:
+        logger.warning("Gemini client error (%s)", type(exc).__name__)
         raise GeminiServiceError(
-            "Gemini service returned an error while generating the response."
+            "Gemini service returned an error while generating the response.",
+            error_code="upstream_error",
         ) from exc
     except Exception as exc:
-        # Expose only the exception class name so raw error text cannot leak
-        # URLs, headers, or sensitive credentials.
+        # Log and report only the exception class name so raw error text
+        # cannot leak URLs, request headers, or credentials.
+        logger.warning(
+            "Unexpected Gemini invocation error (%s)", type(exc).__name__
+        )
         raise GeminiServiceError(
             "Unexpected error while communicating with Gemini: "
-            f"{type(exc).__name__}"
+            f"{type(exc).__name__}",
+            error_code="upstream_error",
         ) from exc
