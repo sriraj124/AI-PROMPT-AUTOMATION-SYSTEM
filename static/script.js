@@ -226,7 +226,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (err) {
       thinkingCard.remove();
       if (err && err.name === "AbortError") {
-        showError("Request timed out waiting for Gemini (65s). Please try again.");
+        showError("Request timed out waiting for Gemini (190s). Please try again.");
       } else {
         showError((err && err.message) || "Unable to fetch response from the Flask backend.");
       }

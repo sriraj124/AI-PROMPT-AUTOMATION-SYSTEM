@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import argparse
 import os
+from pathlib import Path
 import socket
 import sys
 import threading
 import time
 import webbrowser
-from pathlib import Path
 
 from flask import Flask
 
@@ -23,7 +23,9 @@ _SUITE_ROOT = Path(__file__).resolve().parent.parent
 if str(_SUITE_ROOT) not in sys.path:
     sys.path.insert(0, str(_SUITE_ROOT))
 
-from project1_prompt_automation.blueprint import prompt_automation_bp  # noqa: E402
+from project1_prompt_automation.blueprint import (  # noqa: E402
+    prompt_automation_bp,
+)
 from project1_prompt_automation.gemini_service import (  # noqa: E402
     get_gemini_status,
     load_environment,
@@ -46,8 +48,12 @@ def _is_port_open(host: str, port: int) -> bool:
         return sock.connect_ex((host, port)) == 0
 
 
-def _open_browser_when_ready(host: str, port: int, timeout_seconds: float = 15.0) -> None:
-    """Wait until Flask accepts connections, then open the default browser."""
+def _open_browser_when_ready(
+    host: str,
+    port: int,
+    timeout_seconds: float = 15.0,
+) -> None:
+    """Poll until Flask accepts TCP connections, then open the browser."""
     deadline = time.monotonic() + timeout_seconds
     url = f"http://{host}:{port}/"
     while time.monotonic() < deadline:
@@ -62,11 +68,13 @@ app = create_app()
 
 def main(argv: list[str] | None = None) -> int:
     """Run the local Flask server and optionally open the browser."""
-    parser = argparse.ArgumentParser(description="Run Project 1: AI Prompt Automation Studio.")
+    parser = argparse.ArgumentParser(
+        description="Run Project 1: AI Prompt Automation Studio."
+    )
     parser.add_argument(
         "--open-browser",
         action="store_true",
-        help="Automatically open the app in the default web browser once ready.",
+        help="Open the app in the default browser once the server is ready.",
     )
     args = parser.parse_args(argv)
 
@@ -101,6 +109,7 @@ def main(argv: list[str] | None = None) -> int:
             daemon=True,
         ).start()
 
+    # Disable Werkzeug's reloader so `--open-browser` cannot launch twice.
     app.run(host=host, port=port, debug=debug, use_reloader=False)
     return 0
 
